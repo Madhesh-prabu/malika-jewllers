@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { kv, onVercel, type KV } from "@/lib/backend";
+import { dbEnabled, prisma } from "@/lib/db";
 import { DATA_DIR } from "@/lib/store";
 
 /**
@@ -28,6 +29,37 @@ async function redisSalt(r: KV, date: string) {
   if (existing) return existing;
   await r.setNX(rk.salt(date), randomBytes(16).toString("hex"), 2 * DAY_SECONDS);
   return (await r.getStr(rk.salt(date)))!;
+}
+
+/** Count into the Postgres database. Returns false when no database is set. */
+async function dbRecord(ip: string, ua: string, fields: string[]): Promise<boolean> {
+  if (!dbEnabled()) return false;
+  const db = prisma();
+  const date = dayKey();
+  const salt =
+    (await db.analyticsSalt.findUnique({ where: { date } }))?.salt ??
+    (
+      await db.analyticsSalt.upsert({
+        where: { date },
+        create: { date, salt: randomBytes(16).toString("hex") },
+        update: {},
+      })
+    ).salt;
+  const hash = createHash("sha256").update(`${salt}|${ip}|${ua}`).digest("hex").slice(0, 16);
+  const added = await db.analyticsVisitor.createMany({ data: [{ date, hash }], skipDuplicates: true });
+  const all = added.count > 0 ? ["visitors", ...fields] : fields;
+  // One statement: add 1 to every counter for today.
+  await db.$executeRaw`
+    INSERT INTO "AnalyticsCount" ("date", "field", "count")
+    SELECT ${date}, f, 1 FROM unnest(${all}::text[]) AS f
+    ON CONFLICT ("date", "field") DO UPDATE SET "count" = "AnalyticsCount"."count" + 1`;
+  // Visitor hashes are only needed for today and yesterday.
+  if (Math.random() < 0.02) {
+    const cutoff = addDays(date, -2);
+    await db.analyticsVisitor.deleteMany({ where: { date: { lt: cutoff } } });
+    await db.analyticsSalt.deleteMany({ where: { date: { lt: cutoff } } });
+  }
+  return true;
 }
 
 /** Count into Redis. Returns false when Redis isn't in use. */
@@ -169,7 +201,7 @@ export async function recordPageview(p: { path: string; referrerHost: string | n
   const fields = ["views", `p:${p.path}`, `dv:${deviceOf(p.ua)}`];
   if (product) fields.push(`pr:${product[1]}`);
   if (p.referrerHost !== undefined) fields.push(`r:${p.referrerHost ?? "Direct"}`);
-  if (await redisRecord(p.ip, p.ua, fields)) return;
+  if ((await dbRecord(p.ip, p.ua, fields)) || (await redisRecord(p.ip, p.ua, fields))) return;
   if (onVercel()) return; // no storage connected — nothing can be saved
 
   const { d, day } = await today();
@@ -183,7 +215,7 @@ export async function recordPageview(p: { path: string; referrerHost: string | n
 }
 
 export async function recordEvent(name: EventName, ip: string, ua: string) {
-  if (await redisRecord(ip, ua, [`e:${name}`])) return;
+  if ((await dbRecord(ip, ua, [`e:${name}`])) || (await redisRecord(ip, ua, [`e:${name}`]))) return;
   if (onVercel()) return;
 
   const { d, day } = await today();
@@ -231,7 +263,16 @@ export async function getReport(range: number): Promise<Report> {
   let lookup: (date: string) => Day;
 
   const r = kv();
-  if (r) {
+  if (dbEnabled()) {
+    const rows = await prisma().analyticsCount.findMany({ where: { date: { in: dates } } });
+    const byDate = new Map<string, Record<string, string>>();
+    for (const row of rows) {
+      const h = byDate.get(row.date) ?? {};
+      h[row.field] = String(row.count);
+      byDate.set(row.date, h);
+    }
+    lookup = (date) => dayFromHash(byDate.get(date) ?? null);
+  } else if (r) {
     const hashes = await r.hgetallMany(dates.map((date) => rk.day(date)));
     const map = new Map(dates.map((date, i) => [date, dayFromHash(hashes[i])]));
     lookup = (date) => map.get(date) ?? emptyDay();

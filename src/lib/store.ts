@@ -9,6 +9,8 @@ import { DEFAULT_MAKING } from "@/lib/pricing";
 import type { Enrolment, SchemeMember, SchemePlan } from "@/lib/savings-calc";
 import { DEFAULT_TERMS } from "@/lib/scheme-terms";
 import { kv, onVercel, StorageNotConfiguredError } from "@/lib/backend";
+import type { Prisma } from "@prisma/client";
+import { dbEnabled, prisma } from "@/lib/db";
 
 /**
  * File-backed data store for everything the admin panel edits.
@@ -266,9 +268,14 @@ function defaults(): Store {
 }
 
 const REDIS_KEY = "bm:store";
+const DB_KEY = "store";
 
 /** The saved store, or null if nothing has been saved yet. */
 async function readRaw(): Promise<Partial<Store> | null> {
+  if (dbEnabled()) {
+    const row = await prisma().siteData.findUnique({ where: { key: DB_KEY } });
+    return (row?.value as Partial<Store> | undefined) ?? null;
+  }
   const r = kv();
   if (r) return await r.getJSON<Partial<Store>>(REDIS_KEY);
   try {
@@ -284,9 +291,14 @@ async function readFromDisk(): Promise<Store> {
   if (!parsed) {
     const d = defaults();
     // Save the starting data. On Vercel without storage, just show the defaults.
-    if (kv() || !onVercel()) await writeToDisk(d).catch((e) => console.error("Could not save starting data:", e));
+    if (dbEnabled() || kv() || !onVercel()) await writeToDisk(d).catch((e) => console.error("Could not save starting data:", e));
     return d;
   }
+  return normalise(parsed);
+}
+
+/** Fill in anything missing from saved data (older saves, new features). */
+function normalise(parsed: Partial<Store>): Store {
   {
     const d = defaults();
     return {
@@ -309,6 +321,11 @@ async function readFromDisk(): Promise<Store> {
 }
 
 async function writeToDisk(store: Store) {
+  if (dbEnabled()) {
+    const value = store as unknown as Prisma.InputJsonValue;
+    await prisma().siteData.upsert({ where: { key: DB_KEY }, create: { key: DB_KEY, value }, update: { value } });
+    return;
+  }
   const r = kv();
   if (r) {
     await r.setJSON(REDIS_KEY, store);
@@ -329,6 +346,7 @@ let queue: Promise<unknown> = Promise.resolve();
 
 /** Apply a change to the latest store on disk and save it. */
 export function updateStore<T>(fn: (store: Store) => T | Promise<T>): Promise<T> {
+  if (dbEnabled()) return updateInDatabase(fn);
   const run = queue.then(async () => {
     const store = await readFromDisk();
     const result = await fn(store);
@@ -337,6 +355,25 @@ export function updateStore<T>(fn: (store: Store) => T | Promise<T>): Promise<T>
   });
   queue = run.catch(() => undefined);
   return run;
+}
+
+/**
+ * Database version: the row is locked (SELECT … FOR UPDATE) for the whole
+ * change, so saves from different servers or staff can never overwrite each other.
+ */
+async function updateInDatabase<T>(fn: (store: Store) => T | Promise<T>): Promise<T> {
+  return prisma().$transaction(
+    async (tx) => {
+      await tx.$executeRaw`INSERT INTO "SiteData" ("key", "value", "updatedAt") VALUES (${DB_KEY}, '{}'::jsonb, now()) ON CONFLICT ("key") DO NOTHING`;
+      const rows = await tx.$queryRaw<{ value: Partial<Store> }[]>`SELECT "value" FROM "SiteData" WHERE "key" = ${DB_KEY} FOR UPDATE`;
+      const store = normalise(rows[0]?.value ?? {});
+      const result = await fn(store);
+      const value = store as unknown as Prisma.InputJsonValue;
+      await tx.siteData.update({ where: { key: DB_KEY }, data: { value } });
+      return result;
+    },
+    { timeout: 20_000, maxWait: 10_000 },
+  );
 }
 
 /* ── Read helpers for the public site ───────────────────── */

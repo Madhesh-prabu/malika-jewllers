@@ -1,9 +1,13 @@
 import "server-only";
 import { Redis as Upstash } from "@upstash/redis";
 import { createClient } from "redis";
+import { dbEnabled } from "@/lib/db";
 
 /**
- * Where data is kept.
+ * Where data is kept (first one configured wins).
+ *
+ *  - PostgreSQL via Prisma (DATABASE_URL) — see lib/db.ts.
+ *  - Photos on Cloudinary (CLOUDINARY_URL) — see lib/uploads.ts.
  *
  *  - Local / your own server: JSON files in /data (no setup needed).
  *  - Vercel: the file system is read-only, so data goes to Redis and photos to
@@ -112,6 +116,13 @@ export function kv(): KV | null {
 
 export const blobEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 
+/** Cloudinary for photos: CLOUDINARY_URL, or CLOUDINARY_CLOUD_NAME + _API_KEY + _API_SECRET. */
+export const cloudinaryEnabled = () =>
+  Boolean(
+    process.env.CLOUDINARY_URL ||
+      (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET),
+  );
+
 /** Running on Vercel, where local files cannot be saved. */
 export const onVercel = () => Boolean(process.env.VERCEL);
 
@@ -119,8 +130,8 @@ export const onVercel = () => Boolean(process.env.VERCEL);
 export function storageProblems(): string[] {
   if (!onVercel()) return [];
   const missing: string[] = [];
-  if (!kv()) missing.push("Redis (for rates, products, members and settings)");
-  if (!blobEnabled()) missing.push("Vercel Blob (for photos)");
+  if (!dbEnabled() && !kv()) missing.push("a database (for rates, products, members and settings)");
+  if (!cloudinaryEnabled() && !blobEnabled()) missing.push("Cloudinary (for photos)");
   return missing;
 }
 

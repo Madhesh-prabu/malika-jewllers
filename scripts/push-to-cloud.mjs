@@ -1,64 +1,109 @@
 /**
- * One-time copy of the local /data folder to the Vercel cloud storage.
+ * One-time copy of this computer's /data folder to the online storage used by
+ * the live site.
  *
- *   1. On vercel.com, connect "Upstash for Redis" and "Blob" to the project (Storage tab).
- *   2. Copy their environment variables into .env.local
- *      (or run:  npx vercel env pull .env.local)
- *   3. Run:  npm run push-to-cloud
+ *   1. Put the same settings the live site uses into .env.local:
+ *        DATABASE_URL            (PostgreSQL — Neon, Supabase, …)
+ *        CLOUDINARY_URL          (photos)
+ *      (Redis + Vercel Blob also still work: KV_REST_API_URL/TOKEN or REDIS_URL, BLOB_READ_WRITE_TOKEN.)
+ *   2. Run:  npm run push-to-cloud
  *
- * It uploads photos to Vercel Blob, rewrites their links, saves everything to Redis,
- * and copies the analytics history. It refuses to overwrite data already in the
- * cloud unless you add --force.
+ * Photos are uploaded and their links rewritten; products, settings, savings
+ * members and analytics are copied. It will not replace data already online
+ * unless you add --force.
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { Redis } from "@upstash/redis";
-import { createClient } from "redis";
-import { put } from "@vercel/blob";
 
 const root = path.resolve(import.meta.dirname, "..");
 for (const f of [".env.local", ".env"]) if (existsSync(path.join(root, f))) process.loadEnvFile(path.join(root, f));
 
-const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const redisUrl = process.env.REDIS_URL || process.env.KV_URL;
-if (!(url && token) && !redisUrl) fail("Redis settings not found. Add KV_REST_API_URL + KV_REST_API_TOKEN (Upstash) or REDIS_URL to .env.local.");
-if (!process.env.BLOB_READ_WRITE_TOKEN) fail("Blob settings not found. Add BLOB_READ_WRITE_TOKEN to .env.local.");
+const env = process.env;
+const dbUrl = env.DATABASE_URL || env.POSTGRES_PRISMA_URL || env.POSTGRES_URL;
+const restUrl = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL;
+const restToken = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
+const redisUrl = env.REDIS_URL || env.KV_URL;
+const hasCloudinary = Boolean(env.CLOUDINARY_URL || (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET));
+const hasBlob = Boolean(env.BLOB_READ_WRITE_TOKEN);
+const force = process.argv.includes("--force");
+
+if (!dbUrl && !(restUrl && restToken) && !redisUrl) fail("No online database found. Add DATABASE_URL to .env.local.");
+if (!hasCloudinary && !hasBlob) fail("No photo storage found. Add CLOUDINARY_URL to .env.local.");
 
 const storeFile = path.join(root, "data", "store.json");
 if (!existsSync(storeFile)) fail("No data/store.json found — nothing to copy.");
+const store = JSON.parse(readFileSync(storeFile, "utf8"));
+const analyticsFile = path.join(root, "data", "analytics.json");
+const analytics = existsSync(analyticsFile) ? JSON.parse(readFileSync(analyticsFile, "utf8")) : { days: {} };
 
-// Same small set of operations for both kinds of Redis.
-let redis;
-if (url && token) {
-  const r = new Redis({ url, token });
-  redis = {
-    exists: async (k) => (await r.exists(k)) > 0,
-    set: (k, v) => r.set(k, v),
-    hset: (k, o) => r.hset(k, o),
-    expire: (k, s) => r.expire(k, s),
+/* ── Data target ─────────────────────────────────────────── */
+let target;
+if (dbUrl) {
+  const { PrismaClient } = await import("@prisma/client");
+  const db = new PrismaClient({ datasourceUrl: dbUrl });
+  target = {
+    name: "PostgreSQL database",
+    hasData: async () => Boolean(await db.siteData.findUnique({ where: { key: "store" } })),
+    saveStore: (s) => db.siteData.upsert({ where: { key: "store" }, create: { key: "store", value: s }, update: { value: s } }),
+    saveDay: async (date, fields) => {
+      for (const [field, count] of Object.entries(fields))
+        await db.analyticsCount.upsert({ where: { date_field: { date, field } }, create: { date, field, count }, update: { count } });
+    },
+    close: () => db.$disconnect(),
+  };
+} else if (restUrl && restToken) {
+  const { Redis } = await import("@upstash/redis");
+  const r = new Redis({ url: restUrl, token: restToken });
+  target = {
+    name: "Redis",
+    hasData: async () => (await r.exists("bm:store")) > 0,
+    saveStore: (s) => r.set("bm:store", JSON.stringify(s)),
+    saveDay: async (date, fields) => {
+      await r.hset(`an:d:${date}`, fields);
+      await r.expire(`an:d:${date}`, 400 * 86400);
+    },
     close: async () => {},
   };
 } else {
+  const { createClient } = await import("redis");
   const c = createClient({ url: redisUrl });
   await c.connect();
-  redis = {
-    exists: async (k) => (await c.exists(k)) > 0,
-    set: (k, v) => c.set(k, v),
-    hset: (k, o) => c.hSet(k, Object.fromEntries(Object.entries(o).map(([a, b]) => [a, String(b)]))),
-    expire: (k, s) => c.expire(k, s),
+  target = {
+    name: "Redis",
+    hasData: async () => (await c.exists("bm:store")) > 0,
+    saveStore: (s) => c.set("bm:store", JSON.stringify(s)),
+    saveDay: async (date, fields) => {
+      await c.hSet(`an:d:${date}`, Object.fromEntries(Object.entries(fields).map(([a, b]) => [a, String(b)])));
+      await c.expire(`an:d:${date}`, 400 * 86400);
+    },
     close: () => c.quit(),
   };
 }
-const force = process.argv.includes("--force");
-if (!force && (await redis.exists("bm:store"))) {
-  fail("The cloud already has data. Run again with --force to replace it with this computer's data.");
+
+if (!force && (await target.hasData())) {
+  await target.close();
+  fail("The live site already has data. Run again with --force to replace it with this computer's data.");
 }
 
-const store = JSON.parse(readFileSync(storeFile, "utf8"));
+/* ── Photo target ────────────────────────────────────────── */
 const types = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
-let photos = 0;
+let uploadPhoto;
+if (hasCloudinary) {
+  const { v2: cloudinary } = await import("cloudinary");
+  if (!env.CLOUDINARY_URL)
+    cloudinary.config({ cloud_name: env.CLOUDINARY_CLOUD_NAME, api_key: env.CLOUDINARY_API_KEY, api_secret: env.CLOUDINARY_API_SECRET });
+  cloudinary.config({ secure: true });
+  uploadPhoto = async (file, id) => {
+    const res = await cloudinary.uploader.upload(file, { folder: "bm-mallika", public_id: id, resource_type: "image", overwrite: true });
+    return res.secure_url.replace("/image/upload/", "/image/upload/f_auto,q_auto/");
+  };
+} else {
+  const { put } = await import("@vercel/blob");
+  uploadPhoto = async (file, id, ext) =>
+    (await put(`uploads/${id}.${ext}`, readFileSync(file), { access: "public", contentType: types[ext], addRandomSuffix: false, allowOverwrite: true })).url;
+}
 
+let photos = 0;
 async function move(src) {
   const m = /^\/api\/uploads\/([a-f0-9-]{36})\.(jpg|png|webp)$/.exec(src ?? "");
   if (!m) return src;
@@ -67,41 +112,29 @@ async function move(src) {
     console.warn(`  ! missing photo ${file} — link removed`);
     return "";
   }
-  const blob = await put(`uploads/${m[1]}.${m[2]}`, readFileSync(file), {
-    access: "public",
-    contentType: types[m[2]],
-    addRandomSuffix: false,
-    allowOverwrite: true,
-  });
   photos++;
-  return blob.url;
+  return uploadPhoto(file, m[1], m[2]);
 }
 
-console.log("Uploading photos…");
+console.log(`Uploading photos to ${hasCloudinary ? "Cloudinary" : "Vercel Blob"}…`);
 for (const p of store.pieces ?? []) p.image = await move(p.image);
 for (const s of store.home?.showcase?.items ?? []) s.image = await move(s.image);
 
-console.log("Saving data…");
-await redis.set("bm:store", JSON.stringify(store));
+console.log(`Saving data to the ${target.name}…`);
+await target.saveStore(store);
 
-const analyticsFile = path.join(root, "data", "analytics.json");
 let days = 0;
-if (existsSync(analyticsFile)) {
-  console.log("Copying analytics…");
-  const a = JSON.parse(readFileSync(analyticsFile, "utf8"));
-  for (const [date, d] of Object.entries(a.days ?? {})) {
-    const fields = { views: d.views, visitors: d.visitors };
-    for (const [pre, key] of [["p:", "pages"], ["pr:", "products"], ["r:", "referrers"], ["dv:", "devices"], ["e:", "events"]])
-      for (const [k, v] of Object.entries(d[key] ?? {})) fields[pre + k] = v;
-    await redis.hset(`an:d:${date}`, fields);
-    await redis.expire(`an:d:${date}`, 400 * 86400);
-    days++;
-  }
+for (const [date, d] of Object.entries(analytics.days ?? {})) {
+  const fields = { views: d.views, visitors: d.visitors };
+  for (const [pre, key] of [["p:", "pages"], ["pr:", "products"], ["r:", "referrers"], ["dv:", "devices"], ["e:", "events"]])
+    for (const [k, v] of Object.entries(d[key] ?? {})) fields[pre + k] = v;
+  await target.saveDay(date, fields);
+  days++;
 }
+await target.close();
 
 console.log(`\nDone: ${store.pieces?.length ?? 0} products, ${photos} photos, ${store.savings?.members?.length ?? 0} savings members, ${days} days of analytics.`);
-console.log("Open your Vercel site's admin panel to check.");
-await redis.close();
+console.log("Open the live site's admin panel to check.");
 
 function fail(msg) {
   console.error(`\n✖ ${msg}\n`);
