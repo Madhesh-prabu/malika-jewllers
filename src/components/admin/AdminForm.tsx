@@ -3,6 +3,7 @@
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef } from "react";
 import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import type { FormState } from "@/app/admin/actions";
+import { SAVE_FAILED, safeAction } from "@/lib/safe-action";
 
 const Ctx = createContext<FormState>(undefined);
 const PendingCtx = createContext(false);
@@ -73,7 +74,7 @@ export default function AdminForm({
   className?: string;
   encType?: "multipart/form-data";
 }) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  const [state, formAction, pending] = useActionState(safeAction(action, { message: SAVE_FAILED }), undefined);
   const statusRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

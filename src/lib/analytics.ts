@@ -2,8 +2,7 @@ import "server-only";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import type { Redis } from "@upstash/redis";
-import { onVercel, redis } from "@/lib/backend";
+import { kv, onVercel, type KV } from "@/lib/backend";
 import { DATA_DIR } from "@/lib/store";
 
 /**
@@ -24,27 +23,25 @@ const rk = {
   seen: (d: string) => `an:seen:${d}`,
 };
 
-async function redisSalt(r: Redis, date: string) {
-  const existing = await r.get<string>(rk.salt(date));
+async function redisSalt(r: KV, date: string) {
+  const existing = await r.getStr(rk.salt(date));
   if (existing) return existing;
-  await r.set(rk.salt(date), randomBytes(16).toString("hex"), { nx: true, ex: 2 * DAY_SECONDS });
-  return (await r.get<string>(rk.salt(date)))!;
+  await r.setNX(rk.salt(date), randomBytes(16).toString("hex"), 2 * DAY_SECONDS);
+  return (await r.getStr(rk.salt(date)))!;
 }
 
 /** Count into Redis. Returns false when Redis isn't in use. */
 async function redisRecord(ip: string, ua: string, fields: string[]): Promise<boolean> {
-  const r = redis();
+  const r = kv();
   if (!r) return false;
   const date = dayKey();
   const salt = await redisSalt(r, date);
   const h = createHash("sha256").update(`${salt}|${ip}|${ua}`).digest("hex").slice(0, 16);
   const isNew = await r.sadd(rk.seen(date), h);
-  const p = r.pipeline();
-  if (isNew) p.hincrby(rk.day(date), "visitors", 1);
-  for (const f of fields) p.hincrby(rk.day(date), f, 1);
-  p.expire(rk.day(date), 400 * DAY_SECONDS);
-  p.expire(rk.seen(date), 2 * DAY_SECONDS);
-  await p.exec();
+  await r.hincrMany(rk.day(date), isNew ? ["visitors", ...fields] : fields, 400 * DAY_SECONDS, {
+    key: rk.seen(date),
+    ttl: 2 * DAY_SECONDS,
+  });
   return true;
 }
 
@@ -233,11 +230,9 @@ export async function getReport(range: number): Promise<Report> {
   const dates = Array.from({ length: 2 * range }, (_, i) => addDays(end, -(2 * range - 1) + i));
   let lookup: (date: string) => Day;
 
-  const r = redis();
+  const r = kv();
   if (r) {
-    const p = r.pipeline();
-    for (const date of dates) p.hgetall(rk.day(date));
-    const hashes = (await p.exec()) as (Record<string, unknown> | null)[];
+    const hashes = await r.hgetallMany(dates.map((date) => rk.day(date)));
     const map = new Map(dates.map((date, i) => [date, dayFromHash(hashes[i])]));
     lookup = (date) => map.get(date) ?? emptyDay();
   } else if (onVercel()) {

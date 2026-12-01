@@ -5,6 +5,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { enrol, type EnrolState } from "@/app/(site)/gold-savings/actions";
 import { WhatsAppIcon } from "@/components/icons";
 import { formatPrice, whatsappHref } from "@/config/site";
+import { safeAction } from "@/lib/safe-action";
 import { projectPlan, type SchemePlan } from "@/lib/savings-calc";
 
 type Props = {
@@ -21,7 +22,10 @@ export default function SchemesClient({ plans, rates, whatsappNumber }: Props) {
     Object.fromEntries(plans.map((p) => [p.id, String(p.type === "amount" ? Math.max(p.minMonthly, 2000) : Math.max(p.minMonthly, 1000))])),
   );
   const [selected, setSelected] = useState(plans[0]?.id ?? "");
-  const [state, action, pending] = useActionState<EnrolState, FormData>(enrol, undefined);
+  const [state, action, pending] = useActionState<EnrolState, FormData>(
+    safeAction(enrol, { ok: false as const, message: "Sorry, we could not send your request. Please message us on WhatsApp instead." }),
+    undefined,
+  );
   const formRef = useRef<HTMLFormElement>(null);
   const doneRef = useRef<HTMLDivElement>(null);
 

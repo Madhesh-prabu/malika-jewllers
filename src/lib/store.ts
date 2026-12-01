@@ -8,7 +8,7 @@ import { siteConfig } from "@/config/site";
 import { DEFAULT_MAKING } from "@/lib/pricing";
 import type { Enrolment, SchemeMember, SchemePlan } from "@/lib/savings-calc";
 import { DEFAULT_TERMS } from "@/lib/scheme-terms";
-import { onVercel, redis, StorageNotConfiguredError } from "@/lib/backend";
+import { kv, onVercel, StorageNotConfiguredError } from "@/lib/backend";
 
 /**
  * File-backed data store for everything the admin panel edits.
@@ -269,8 +269,8 @@ const REDIS_KEY = "bm:store";
 
 /** The saved store, or null if nothing has been saved yet. */
 async function readRaw(): Promise<Partial<Store> | null> {
-  const r = redis();
-  if (r) return (await r.get<Partial<Store>>(REDIS_KEY)) ?? null;
+  const r = kv();
+  if (r) return await r.getJSON<Partial<Store>>(REDIS_KEY);
   try {
     return JSON.parse(await fs.readFile(STORE_FILE, "utf8")) as Partial<Store>;
   } catch (err) {
@@ -283,8 +283,8 @@ async function readFromDisk(): Promise<Store> {
   const parsed = await readRaw();
   if (!parsed) {
     const d = defaults();
-    // On Vercel without storage, show the defaults (nothing can be saved).
-    if (redis() || !onVercel()) await writeToDisk(d);
+    // Save the starting data. On Vercel without storage, just show the defaults.
+    if (kv() || !onVercel()) await writeToDisk(d).catch((e) => console.error("Could not save starting data:", e));
     return d;
   }
   {
@@ -309,9 +309,9 @@ async function readFromDisk(): Promise<Store> {
 }
 
 async function writeToDisk(store: Store) {
-  const r = redis();
+  const r = kv();
   if (r) {
-    await r.set(REDIS_KEY, store);
+    await r.setJSON(REDIS_KEY, store);
     return;
   }
   if (onVercel()) throw new StorageNotConfiguredError();

@@ -55,7 +55,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             <ol className="mt-3 list-decimal space-y-1 pl-5">
               <li>Open your project on vercel.com → <strong>Storage</strong>.</li>
               <li>
-                <strong>Create Database → Upstash for Redis</strong> (free plan) → connect it to this project.
+                <strong>Create Database → Redis</strong> (either &ldquo;Upstash for Redis&rdquo; or &ldquo;Redis&rdquo;, free
+                plan) → connect it to this project.
               </li>
               <li>
                 <strong>Create Database → Blob</strong> → connect it to this project.

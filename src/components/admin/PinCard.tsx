@@ -6,6 +6,7 @@ import { removeCustomerLogin, setCustomerPin, type PinState } from "@/app/admin/
 import ConfirmSubmit from "@/components/admin/ConfirmSubmit";
 import { WhatsAppIcon } from "@/components/icons";
 import { siteConfig, whatsappHref } from "@/config/site";
+import { SAVE_FAILED, safeAction } from "@/lib/safe-action";
 import { welcomeMessage } from "@/lib/savings-calc";
 
 type Props = {
@@ -31,7 +32,7 @@ export default function PinCard({
   lastLoginAt,
   lockedUntil,
 }: Props) {
-  const [state, action, pending] = useActionState<PinState, FormData>(setCustomerPin, undefined);
+  const [state, action, pending] = useActionState<PinState, FormData>(safeAction(setCustomerPin, { message: SAVE_FAILED }), undefined);
   const first = name.split(" ")[0];
 
   return (

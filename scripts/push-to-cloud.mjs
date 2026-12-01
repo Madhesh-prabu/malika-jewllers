@@ -13,6 +13,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { Redis } from "@upstash/redis";
+import { createClient } from "redis";
 import { put } from "@vercel/blob";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -20,13 +21,35 @@ for (const f of [".env.local", ".env"]) if (existsSync(path.join(root, f))) proc
 
 const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-if (!url || !token) fail("Redis settings not found. Add KV_REST_API_URL and KV_REST_API_TOKEN to .env.local.");
+const redisUrl = process.env.REDIS_URL || process.env.KV_URL;
+if (!(url && token) && !redisUrl) fail("Redis settings not found. Add KV_REST_API_URL + KV_REST_API_TOKEN (Upstash) or REDIS_URL to .env.local.");
 if (!process.env.BLOB_READ_WRITE_TOKEN) fail("Blob settings not found. Add BLOB_READ_WRITE_TOKEN to .env.local.");
 
 const storeFile = path.join(root, "data", "store.json");
 if (!existsSync(storeFile)) fail("No data/store.json found — nothing to copy.");
 
-const redis = new Redis({ url, token });
+// Same small set of operations for both kinds of Redis.
+let redis;
+if (url && token) {
+  const r = new Redis({ url, token });
+  redis = {
+    exists: async (k) => (await r.exists(k)) > 0,
+    set: (k, v) => r.set(k, v),
+    hset: (k, o) => r.hset(k, o),
+    expire: (k, s) => r.expire(k, s),
+    close: async () => {},
+  };
+} else {
+  const c = createClient({ url: redisUrl });
+  await c.connect();
+  redis = {
+    exists: async (k) => (await c.exists(k)) > 0,
+    set: (k, v) => c.set(k, v),
+    hset: (k, o) => c.hSet(k, Object.fromEntries(Object.entries(o).map(([a, b]) => [a, String(b)]))),
+    expire: (k, s) => c.expire(k, s),
+    close: () => c.quit(),
+  };
+}
 const force = process.argv.includes("--force");
 if (!force && (await redis.exists("bm:store"))) {
   fail("The cloud already has data. Run again with --force to replace it with this computer's data.");
@@ -59,7 +82,7 @@ for (const p of store.pieces ?? []) p.image = await move(p.image);
 for (const s of store.home?.showcase?.items ?? []) s.image = await move(s.image);
 
 console.log("Saving data…");
-await redis.set("bm:store", store);
+await redis.set("bm:store", JSON.stringify(store));
 
 const analyticsFile = path.join(root, "data", "analytics.json");
 let days = 0;
@@ -78,6 +101,7 @@ if (existsSync(analyticsFile)) {
 
 console.log(`\nDone: ${store.pieces?.length ?? 0} products, ${photos} photos, ${store.savings?.members?.length ?? 0} savings members, ${days} days of analytics.`);
 console.log("Open your Vercel site's admin panel to check.");
+await redis.close();
 
 function fail(msg) {
   console.error(`\n✖ ${msg}\n`);

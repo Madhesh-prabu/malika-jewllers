@@ -3,6 +3,7 @@
 import { startTransition, useActionState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { changePin, customerLogin, type CustomerFormState } from "@/app/(site)/account/actions";
+import { safeAction } from "@/lib/safe-action";
 
 const inputCls =
   "w-full rounded-xl border border-line bg-white px-4 py-3 text-[16px] text-ink outline-none focus:border-maroon focus:ring-2 focus:ring-maroon/15";
@@ -10,7 +11,10 @@ const btnCls =
   "inline-flex w-full items-center justify-center gap-2 rounded-full border border-gold bg-maroon px-7 py-3.5 text-[12px] font-semibold tracking-[0.18em] text-gold-bright uppercase disabled:opacity-60";
 
 function useForm(action: (s: CustomerFormState, fd: FormData) => Promise<CustomerFormState>) {
-  const [state, run, pending] = useActionState<CustomerFormState, FormData>(action, undefined);
+  const [state, run, pending] = useActionState<CustomerFormState, FormData>(
+    safeAction(action, { message: "Something went wrong. Please try again in a minute, or contact us on WhatsApp." }),
+    undefined,
+  );
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
