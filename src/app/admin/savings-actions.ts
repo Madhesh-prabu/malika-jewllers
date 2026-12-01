@@ -2,10 +2,12 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/app/admin/actions";
 import { requireAdmin } from "@/lib/auth";
 import { hashPin, newPin } from "@/lib/customer-auth";
+import { WELCOME_COOKIE } from "@/lib/savings-calc";
 import {
   CASH_LIMIT,
   MAX_PLAN_MONTHS,
@@ -112,6 +114,7 @@ export async function saveMember(_prev: FormState, fd: FormData): Promise<FormSt
   if (!["active", "completed", "redeemed", "closed"].includes(status)) errors.status = "Choose a status.";
   if (pan && !PAN_PATTERN.test(pan)) errors.pan = "PAN should look like ABCDE1234F.";
 
+  let welcomePin: string | undefined;
   const memberId = await updateStore((s) => {
     const plan = s.savings.plans.find((p) => p.id === planId);
     if (!plan) errors.planId = "Choose a plan.";
@@ -150,10 +153,25 @@ export async function saveMember(_prev: FormState, fd: FormData): Promise<FormSt
       enr.status = "enrolled";
       enr.memberId = member.id;
     }
+    // New customers get a login PIN straight away (existing customers keep theirs).
+    if (!s.savings.customers[member.phone]) {
+      welcomePin = newPin();
+      s.savings.customers[member.phone] = { pinHash: hashPin(welcomePin), pinSetAt: new Date().toISOString(), failedAttempts: 0 };
+    }
     return member.id;
   });
 
   if (!memberId) return { errors, message: "Please fix the highlighted fields." };
+  if (!id) {
+    // Show the welcome message (with the new PIN, if one was made) once on the member page.
+    (await cookies()).set(WELCOME_COOKIE, `${memberId}.${welcomePin ?? ""}`, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: process.env.NODE_ENV === "production" && process.env.ADMIN_INSECURE_COOKIE !== "1",
+      path: "/admin",
+      maxAge: 600,
+    });
+  }
   refresh();
   redirect(`/admin/savings/members/${memberId}?saved=1`);
 }
@@ -271,7 +289,7 @@ export async function saveTerms(_prev: FormState, fd: FormData): Promise<FormSta
 
 export type PinState = { pin?: string; message?: string } | undefined;
 
-/** Create (or reset) the 6-digit login PIN for a member's mobile number. Shown once. */
+/** Create (or reset) the 4-digit login PIN for a member's mobile number. Shown once. */
 export async function setCustomerPin(_prev: PinState, fd: FormData): Promise<PinState> {
   await requireAdmin();
   const memberId = str(fd, "memberId");

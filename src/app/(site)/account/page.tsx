@@ -58,13 +58,11 @@ export default async function AccountPage() {
           </div>
         )}
 
-        <section aria-labelledby="pin-h" className="mt-14 rounded-2xl border border-line bg-white p-6 sm:p-8">
-          <h2 id="pin-h" className="font-serif text-[22px] text-maroon">
-            Change your PIN
-          </h2>
-          <p className="mt-1 mb-5 text-[13.5px] text-ink/60">Choose a 6-digit PIN only you know. Don&apos;t share it with anyone.</p>
+        <details className="group mt-14 rounded-2xl border border-line bg-white p-5 sm:p-6">
+          <summary className="cursor-pointer text-[14px] font-medium text-maroon">Change my PIN (optional)</summary>
+          <p className="mt-3 mb-5 text-[13.5px] text-ink/60">Choose a 4-digit PIN only you know. Don&apos;t share it with anyone.</p>
           <ChangePinForm />
-        </section>
+        </details>
 
         <a
           href={whatsappHref(`Hello ${siteConfig.name}, I have a question about my gold savings account.`, contact.whatsappNumber)}

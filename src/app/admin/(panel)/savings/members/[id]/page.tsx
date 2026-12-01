@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
 import { addPayment, deleteMember, deletePayment, newPassbookLink } from "@/app/admin/savings-actions";
@@ -11,7 +11,16 @@ import PageHeading from "@/components/admin/PageHeading";
 import PinCard from "@/components/admin/PinCard";
 import { WhatsAppIcon } from "@/components/icons";
 import { formatPrice, siteConfig, whatsappHref } from "@/config/site";
-import { formatDay, methodLabel, statusLabel, summarise, todayKey, type PaymentMethod } from "@/lib/savings-calc";
+import {
+  WELCOME_COOKIE,
+  formatDay,
+  methodLabel,
+  statusLabel,
+  summarise,
+  todayKey,
+  welcomeMessage,
+  type PaymentMethod,
+} from "@/lib/savings-calc";
 import { getStore } from "@/lib/store";
 
 export const metadata = { title: "Member" };
@@ -40,6 +49,10 @@ export default async function MemberPage({
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const passbookUrl = `${proto}://${host}/passbook/${member.passbookToken}`;
+  const loginUrl = `${proto}://${host}/account/login`;
+  // Shown for 10 minutes after adding the member (set by saveMember).
+  const [welcomeId, welcomePin] = ((await cookies()).get(WELCOME_COOKIE)?.value ?? "").split(".");
+  const welcome = welcomeId === member.id && saved ? { pin: welcomePin || undefined } : null;
   const shareText =
     `Vanakkam ${member.name.split(" ")[0]}, here is your ${plan?.name ?? "savings"} passbook from ${siteConfig.name}. ` +
     `It shows every payment${isWeight ? " and the gold saved" : ""}:\n${passbookUrl}\nPlease keep this link private.`;
@@ -59,10 +72,46 @@ export default async function MemberPage({
         />
       </div>
 
-      {(saved || paid) && (
-        <p role="status" className="mb-5 flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-[14px] text-green-800">
-          <CheckCircle2 aria-hidden className="h-4 w-4" /> {paid ? "Payment recorded." : "Member saved."}
-        </p>
+      {welcome ? (
+        <div role="status" className="mb-6 rounded-2xl border border-green-300 bg-green-50 p-5 sm:p-6">
+          <p className="flex items-center gap-2 text-[16px] font-semibold text-green-900">
+            <CheckCircle2 aria-hidden className="h-5 w-5" /> {member.name} has been added.
+          </p>
+          <p className="mt-1 text-[14px] text-green-900/80">
+            Last step: send the welcome message. It has a link that opens their savings directly
+            {welcome.pin ? " and their login PIN" : ""}.
+          </p>
+          {welcome.pin && (
+            <p className="mt-3 text-[14px] text-green-900">
+              Login PIN: <span className="font-mono text-[24px] font-semibold tracking-[0.3em] text-maroon">{welcome.pin}</span>
+            </p>
+          )}
+          <a
+            href={whatsappHref(
+              welcomeMessage({
+                name: member.name,
+                shopName: siteConfig.name,
+                planName: plan?.name ?? "savings plan",
+                passbookUrl,
+                loginUrl,
+                phone: member.phone,
+                pin: welcome.pin,
+              }),
+              member.phone,
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-maroon px-6 py-3 text-[14px] font-semibold text-gold-bright"
+          >
+            <WhatsAppIcon aria-hidden className="h-5 w-5" /> Send welcome message on WhatsApp
+          </a>
+        </div>
+      ) : (
+        (saved || paid) && (
+          <p role="status" className="mb-5 flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-[14px] text-green-800">
+            <CheckCircle2 aria-hidden className="h-4 w-4" /> {paid ? "Payment recorded." : "Member saved."}
+          </p>
+        )
       )}
 
       {/* Summary */}
@@ -196,7 +245,9 @@ export default async function MemberPage({
             memberId={member.id}
             name={member.name}
             phone={member.phone}
-            loginUrl={`${proto}://${host}/account/login`}
+            loginUrl={loginUrl}
+            passbookUrl={passbookUrl}
+            planName={plan?.name ?? "savings plan"}
             hasLogin={Boolean(login)}
             lastLoginAt={login?.lastLoginAt}
             lockedUntil={login?.lockedUntil}

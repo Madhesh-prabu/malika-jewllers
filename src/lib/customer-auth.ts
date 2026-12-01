@@ -4,7 +4,8 @@ import { cookies } from "next/headers";
 import { getStore } from "@/lib/store";
 
 /**
- * Customer login for Gold Savings Scheme members: mobile number + 6-digit PIN.
+ * Customer login for Gold Savings Scheme members: mobile number + 4-digit PIN
+ * (older 6-digit PINs still work).
  *
  * - The shop creates the PIN in the admin panel; only a scrypt hash is stored.
  * - The session cookie holds "phone.expiry.signature". The signature also
@@ -42,13 +43,14 @@ export function verifyPin(pin: string, stored: string | undefined) {
 export function newPin() {
   // Avoid PINs that are easy to guess (all the same digit, or 123456-style runs).
   for (;;) {
-    const pin = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const pin = String(randomInt(0, 10_000)).padStart(4, "0");
     if (!isWeakPin(pin)) return pin;
   }
 }
 
 export function isWeakPin(pin: string) {
-  if (/^(\d)\1{5}$/.test(pin)) return true;
+  if (/^(\d)\1+$/.test(pin)) return true; // 1111, 0000…
+  if (/^(19|20)\d\d$/.test(pin) && pin.length === 4) return true; // years are easy to guess
   const up = "0123456789012345";
   const down = "9876543210987654";
   return up.includes(pin) || down.includes(pin);

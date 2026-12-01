@@ -36,7 +36,7 @@ export function LoginForm() {
       </div>
       <div>
         <label htmlFor="pin" className="text-[13px] font-medium text-ink">
-          6-digit PIN
+          PIN (4 digits)
         </label>
         <input
           id="pin"
@@ -46,8 +46,10 @@ export function LoginForm() {
           autoComplete="current-password"
           maxLength={6}
           required
-          className={`${inputCls} mt-1.5 tracking-[0.4em]`}
+          placeholder="••••"
+          className={`${inputCls} mt-1.5 text-center text-[22px] tracking-[0.6em]`}
         />
+        <p className="mt-1.5 text-[12.5px] text-ink/55">The PIN is in the WhatsApp message we sent you.</p>
         <Err text={state?.errors?.pin} />
       </div>
       {state?.message && (
@@ -57,7 +59,7 @@ export function LoginForm() {
       )}
       <button type="submit" disabled={pending} className={btnCls}>
         {pending && <Loader2 aria-hidden className="h-4 w-4 animate-spin" />}
-        Sign in
+        View my savings
       </button>
     </form>
   );
@@ -90,7 +92,7 @@ export function ChangePinForm() {
             type="password"
             inputMode="numeric"
             autoComplete={ac}
-            maxLength={6}
+            maxLength={name === "current" ? 6 : 4}
             className={`${inputCls} mt-1.5 tracking-[0.4em]`}
           />
           <Err text={state?.errors?.[name]} />

@@ -34,7 +34,7 @@ export default async function CustomerLoginPage() {
         </div>
 
         <div className="mt-6 space-y-2 border-t border-line pt-5 text-[13.5px] text-ink/70">
-          <p>Your PIN is given by our showroom when you join a savings plan.</p>
+          <p>Your PIN comes in the welcome message we send on WhatsApp when you join. That message also has a link that opens your savings directly — no PIN needed.</p>
           <p>
             Forgot your PIN or don&apos;t have one?{" "}
             <a

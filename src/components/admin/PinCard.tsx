@@ -5,19 +5,32 @@ import { KeyRound, Loader2 } from "lucide-react";
 import { removeCustomerLogin, setCustomerPin, type PinState } from "@/app/admin/savings-actions";
 import ConfirmSubmit from "@/components/admin/ConfirmSubmit";
 import { WhatsAppIcon } from "@/components/icons";
-import { whatsappHref } from "@/config/site";
+import { siteConfig, whatsappHref } from "@/config/site";
+import { welcomeMessage } from "@/lib/savings-calc";
 
 type Props = {
   memberId: string;
   name: string;
   phone: string;
   loginUrl: string;
+  passbookUrl: string;
+  planName: string;
   hasLogin: boolean;
   lastLoginAt?: string;
   lockedUntil?: string;
 };
 
-export default function PinCard({ memberId, name, phone, loginUrl, hasLogin, lastLoginAt, lockedUntil }: Props) {
+export default function PinCard({
+  memberId,
+  name,
+  phone,
+  loginUrl,
+  passbookUrl,
+  planName,
+  hasLogin,
+  lastLoginAt,
+  lockedUntil,
+}: Props) {
   const [state, action, pending] = useActionState<PinState, FormData>(setCustomerPin, undefined);
   const first = name.split(" ")[0];
 
@@ -28,7 +41,7 @@ export default function PinCard({ memberId, name, phone, loginUrl, hasLogin, las
       </h2>
       <p className="mt-1 text-[13px] text-ink/60">
         The customer signs in at <span className="font-medium text-ink">{loginUrl.replace(/^https?:\/\//, "")}</span>{" "}
-        with their mobile number and a 6-digit PIN.
+        with their mobile number and a 4-digit PIN.
       </p>
 
       <p className="mt-3 text-[13.5px]">
@@ -53,7 +66,7 @@ export default function PinCard({ memberId, name, phone, loginUrl, hasLogin, las
           <p className="mt-1 font-mono text-[30px] font-semibold tracking-[0.3em] text-maroon">{state.pin}</p>
           <a
             href={whatsappHref(
-              `Vanakkam ${first}, you can now see your gold savings online.\nLogin: ${loginUrl}\nMobile: ${phone.slice(2)}\nPIN: ${state.pin}\nPlease change your PIN after signing in, and don't share it with anyone.`,
+              welcomeMessage({ name, shopName: siteConfig.name, planName, passbookUrl, loginUrl, phone, pin: state.pin }),
               phone,
             )}
             target="_blank"

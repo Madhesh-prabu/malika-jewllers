@@ -199,3 +199,27 @@ export function normalisePhone(raw: string) {
   if (d.length === 12 && d.startsWith("91")) return d;
   return null;
 }
+
+/** Admin-only cookie that shows the welcome message (and new PIN) once after adding a member. */
+export const WELCOME_COOKIE = "bm_welcome";
+
+/** The WhatsApp welcome message for a member: passbook link (no PIN needed) + login details. */
+export function welcomeMessage(o: {
+  name: string;
+  shopName: string;
+  planName: string;
+  passbookUrl: string;
+  loginUrl: string;
+  phone: string;
+  pin?: string;
+}) {
+  const first = o.name.split(" ")[0];
+  return (
+    `Vanakkam ${first}! Welcome to the ${o.planName} at ${o.shopName}.\n\n` +
+    `See your savings any time — just tap:\n${o.passbookUrl}\n` +
+    (o.pin
+      ? `\nOr sign in at ${o.loginUrl}\nMobile: ${o.phone.slice(2)}\nPIN: ${o.pin}\n`
+      : `\nYou can also sign in at ${o.loginUrl} with your mobile number and PIN.\n`) +
+    `\nPlease keep this message private.`
+  );
+}

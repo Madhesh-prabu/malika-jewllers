@@ -122,7 +122,7 @@ export type Savings = {
 };
 
 export type CustomerAuth = {
-  /** scrypt hash of the 6-digit PIN, "salt:hash" (hex). */
+  /** scrypt hash of the PIN (4 digits; older ones 6), "salt:hash" (hex). */
   pinHash: string;
   /** Changing the PIN signs the customer out everywhere. */
   pinSetAt: string;

@@ -24,7 +24,7 @@ export async function customerLogin(_prev: CustomerFormState, fd: FormData): Pro
   const phone = normalisePhone(String(fd.get("phone") ?? ""));
   const pin = String(fd.get("pin") ?? "").trim();
   if (!phone) return { errors: { phone: "Enter your 10-digit mobile number." } };
-  if (!/^\d{6}$/.test(pin)) return { errors: { pin: "Enter your 6-digit PIN." } };
+  if (!/^\d{4,6}$/.test(pin)) return { errors: { pin: "Enter your 4-digit PIN." } };
 
   const auth = (await getStore()).savings.customers[phone];
   if (auth?.lockedUntil && auth.lockedUntil > new Date().toISOString()) {
@@ -74,7 +74,7 @@ export async function changePin(_prev: CustomerFormState, fd: FormData): Promise
   const confirm = String(fd.get("confirm") ?? "").trim();
 
   const errors: Record<string, string> = {};
-  if (!/^\d{6}$/.test(next)) errors.next = "Your new PIN must be 6 digits.";
+  if (!/^\d{4}$/.test(next)) errors.next = "Your new PIN must be 4 digits.";
   else if (isWeakPin(next)) errors.next = "Choose a PIN that is harder to guess.";
   if (next !== confirm) errors.confirm = "The two PINs don't match.";
   const auth = (await getStore()).savings.customers[phone];
