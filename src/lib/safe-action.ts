@@ -21,4 +21,4 @@ export function safeAction<S, M extends { message?: string }>(
 }
 
 export const SAVE_FAILED =
-  "Couldn't save. On the live (Vercel) site, check that storage is connected — see the red box on the Dashboard — then try again.";
+  "Couldn't save. On the live (Vercel) site, connect Redis and Blob under Storage on vercel.com, redeploy, then try again.";

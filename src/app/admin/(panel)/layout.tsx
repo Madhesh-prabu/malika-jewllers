@@ -5,11 +5,9 @@ import { logout } from "@/app/admin/actions";
 import AdminNav from "@/components/admin/AdminNav";
 import { siteConfig } from "@/config/site";
 import { requireAdmin } from "@/lib/auth";
-import { storageProblems } from "@/lib/backend";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
-  const problems = storageProblems();
 
   return (
     <div className="flex flex-1 flex-col lg:flex-row">
@@ -48,25 +46,6 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       </aside>
 
       <main className="min-w-0 flex-1 px-4 py-8 sm:px-8 lg:px-12 lg:py-10">
-        {problems.length > 0 && (
-          <div role="alert" className="mx-auto mb-8 max-w-5xl rounded-2xl border border-red-300 bg-red-50 p-5 text-[14px] leading-relaxed text-red-900">
-            <p className="font-semibold">Changes can&apos;t be saved yet — storage is not connected on Vercel.</p>
-            <p className="mt-1">Missing: {problems.join(" and ")}.</p>
-            <ol className="mt-3 list-decimal space-y-1 pl-5">
-              <li>Open your project on vercel.com → <strong>Storage</strong>.</li>
-              <li>
-                <strong>Create Database → Redis</strong> (either &ldquo;Upstash for Redis&rdquo; or &ldquo;Redis&rdquo;, free
-                plan) → connect it to this project.
-              </li>
-              <li>
-                <strong>Create Database → Blob</strong> → connect it to this project.
-              </li>
-              <li>
-                <strong>Deployments → ⋯ → Redeploy</strong>. This message disappears when both are connected.
-              </li>
-            </ol>
-          </div>
-        )}
         <div className="mx-auto max-w-5xl">{children}</div>
       </main>
     </div>
