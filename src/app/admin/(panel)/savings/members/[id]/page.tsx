@@ -72,7 +72,13 @@ export default async function MemberPage({
         />
       </div>
 
-      {welcome ? (
+      {member.sample && (
+        <p className="mb-5 rounded-xl border border-violet-300 bg-violet-50 px-4 py-3 text-[14px] text-violet-900">
+          <strong>Demo member.</strong> The phone number is made up, so WhatsApp buttons are switched off. Remove all demo
+          customers from the Savings scheme page.
+        </p>
+      )}
+      {welcome && !member.sample ? (
         <div role="status" className="mb-6 rounded-2xl border border-green-300 bg-green-50 p-5 sm:p-6">
           <p className="flex items-center gap-2 text-[16px] font-semibold text-green-900">
             <CheckCircle2 aria-hidden className="h-5 w-5" /> {member.name} has been added.
@@ -134,9 +140,11 @@ export default async function MemberPage({
       {member.status === "active" && s.overdue > 0 && (
         <p className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-[14px] text-red-800">
           <AlertTriangle aria-hidden className="h-4 w-4" /> {s.overdue} instalment{s.overdue > 1 ? "s" : ""} overdue.
-          <a href={whatsappHref(reminderText, member.phone)} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
-            Send a WhatsApp reminder
-          </a>
+          {!member.sample && (
+            <a href={whatsappHref(reminderText, member.phone)} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+              Send a WhatsApp reminder
+            </a>
+          )}
         </p>
       )}
       {(member.status === "active" || member.status === "completed") && todayKey() > s.redeemBy && (
@@ -248,6 +256,7 @@ export default async function MemberPage({
             loginUrl={loginUrl}
             passbookUrl={passbookUrl}
             planName={plan?.name ?? "savings plan"}
+            demo={member.sample}
             hasLogin={Boolean(login)}
             lastLoginAt={login?.lastLoginAt}
             lockedUntil={login?.lockedUntil}
@@ -257,6 +266,7 @@ export default async function MemberPage({
             <p className="mt-1 text-[13px] text-ink/60">A private link the customer can open to see their payments{isWeight ? " and gold saved" : ""}.</p>
             <p className="mt-3 rounded-lg bg-ivory px-3 py-2 text-[12.5px] break-all text-ink/75">{passbookUrl}</p>
             <div className="mt-3 flex flex-wrap gap-2">
+              {!member.sample && (
               <a
                 href={whatsappHref(shareText, member.phone)}
                 target="_blank"
@@ -265,6 +275,7 @@ export default async function MemberPage({
               >
                 <WhatsAppIcon aria-hidden className="h-4 w-4" /> Send on WhatsApp
               </a>
+              )}
               <CopyButton text={passbookUrl} />
               <a
                 href={`/passbook/${member.passbookToken}`}

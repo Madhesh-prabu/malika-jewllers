@@ -59,6 +59,8 @@ export type SchemeMember = {
   notes: string;
   payments: SchemePayment[];
   createdAt: string;
+  /** Demo data (fake phone number): WhatsApp buttons are switched off. */
+  sample?: boolean;
 };
 
 export type EnrolmentStatus = "new" | "contacted" | "enrolled" | "dismissed";
@@ -75,6 +77,8 @@ export type Enrolment = {
   /** The customer ticked "I agree to the Scheme Terms". */
   termsAccepted?: boolean;
   createdAt: string;
+  /** Demo data. */
+  sample?: boolean;
 };
 
 /** Longest plan allowed, so jewellery is bought within 12 months of the first payment. */

@@ -8,15 +8,22 @@ import { formatPrice, whatsappHref } from "@/config/site";
 import { formatUpdated } from "@/lib/format";
 import { statusLabel, summarise, todayKey, type MemberStatus } from "@/lib/savings-calc";
 import { getStore } from "@/lib/store";
+import { DEMO_LOGIN } from "@/lib/demo-customers";
+import { addDemoCustomersAction, removeDemoCustomersAction } from "@/app/admin/savings-actions";
+import ConfirmSubmit from "@/components/admin/ConfirmSubmit";
+
+function DemoBadge() {
+  return <span className="ml-1.5 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-800">Demo</span>;
+}
 
 export const metadata = { title: "Savings scheme" };
 
-type SP = Promise<{ q?: string; plan?: string; status?: string; due?: string; deleted?: string }>;
+type SP = Promise<{ q?: string; plan?: string; status?: string; due?: string; deleted?: string; demo?: string }>;
 
 const card = "rounded-2xl border border-line bg-white p-5";
 
 export default async function SavingsPage({ searchParams }: { searchParams: SP }) {
-  const { q = "", plan = "", status = "", due = "", deleted } = await searchParams;
+  const { q = "", plan = "", status = "", due = "", deleted, demo } = await searchParams;
   const { savings } = await getStore();
   const { plans, members, enrolments } = savings;
   const today = todayKey();
@@ -48,7 +55,7 @@ export default async function SavingsPage({ searchParams }: { searchParams: SP }
     <>
       <PageHeading
         title="Savings scheme"
-        description="Your DigiGold savings plans: enrolment requests, members and monthly payments."
+        description="Gold Savings Scheme: enrolment requests, members and monthly payments."
         action={
           <Link
             href="/admin/savings/members/new"
@@ -60,6 +67,25 @@ export default async function SavingsPage({ searchParams }: { searchParams: SP }
       />
       <SavingsTabs active="overview" />
 
+      {demo === "added" && (
+        <div role="status" className="mb-5 rounded-xl border border-green-300 bg-green-50 px-4 py-3 text-[14px] text-green-900">
+          <p className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 aria-hidden className="h-4 w-4" /> Demo customers added.
+          </p>
+          <p className="mt-1">
+            Try the customer side: open{" "}
+            <a href="/account/login" target="_blank" className="font-semibold underline">
+              Customer login
+            </a>{" "}
+            and sign in with mobile <strong>{DEMO_LOGIN.phone}</strong> and PIN <strong>{DEMO_LOGIN.pin}</strong>.
+          </p>
+        </div>
+      )}
+      {demo === "removed" && (
+        <p role="status" className="mb-5 flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-[14px] text-green-800">
+          <CheckCircle2 aria-hidden className="h-4 w-4" /> Demo customers removed.
+        </p>
+      )}
       {deleted && (
         <p role="status" className="mb-5 flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-[14px] text-green-800">
           <CheckCircle2 aria-hidden className="h-4 w-4" /> Member deleted.
@@ -100,6 +126,7 @@ export default async function SavingsPage({ searchParams }: { searchParams: SP }
                       <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${e.status === "new" ? "bg-amber-50 text-amber-800" : "bg-blue-50 text-blue-800"}`}>
                         {e.status === "new" ? "New" : "Contacted"}
                       </span>
+                      {e.sample && <DemoBadge />}
                     </p>
                     <p className="text-[13px] text-ink/60">
                       +{e.phone} · {p?.name ?? "Plan removed"} · {formatPrice(e.monthlyAmount)}/month · {formatUpdated(e.createdAt)}
@@ -108,14 +135,16 @@ export default async function SavingsPage({ searchParams }: { searchParams: SP }
                     {e.message && <p className="mt-1 text-[13px] text-ink/75">“{e.message}”</p>}
                   </div>
                   <div className="flex flex-wrap gap-2 text-[13px]">
-                    <a
-                      href={whatsappHref(`Vanakkam ${e.name}, thank you for your interest in our ${p?.name ?? "savings plan"}.`, e.phone)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 hover:border-maroon"
-                    >
-                      <WhatsAppIcon aria-hidden className="h-4 w-4" /> Message
-                    </a>
+                    {!e.sample && (
+                      <a
+                        href={whatsappHref(`Vanakkam ${e.name}, thank you for your interest in our ${p?.name ?? "savings plan"}.`, e.phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 hover:border-maroon"
+                      >
+                        <WhatsAppIcon aria-hidden className="h-4 w-4" /> Message
+                      </a>
+                    )}
                     {e.status === "new" && (
                       <form action={setEnrolmentStatus}>
                         <input type="hidden" name="id" value={e.id} />
@@ -206,6 +235,7 @@ export default async function SavingsPage({ searchParams }: { searchParams: SP }
                       <Link href={`/admin/savings/members/${m.id}`} className="font-semibold text-maroon hover:underline">
                         {m.name}
                       </Link>
+                      {m.sample && <DemoBadge />}
                       <p className="text-[12.5px] text-ink/55">+{m.phone}</p>
                     </td>
                     <td className="px-4 py-3 text-ink/75">{p?.name ?? "—"}</td>
@@ -228,6 +258,38 @@ export default async function SavingsPage({ searchParams }: { searchParams: SP }
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+      {/* Demo data */}
+      <section aria-labelledby="demo-h" className="mt-10 rounded-2xl border border-dashed border-violet-300 bg-white p-5">
+        <h2 id="demo-h" className="text-[15px] font-semibold text-ink">Demo customers</h2>
+        {members.some((m) => m.sample) ? (
+          <>
+            <p className="mt-1 text-[13.5px] text-ink/65">
+              Demo members are marked “Demo”. Their phone numbers are made up, so WhatsApp buttons are switched off for
+              them. Demo login: mobile {DEMO_LOGIN.phone}, PIN {DEMO_LOGIN.pin}.
+            </p>
+            <form action={removeDemoCustomersAction} className="mt-3">
+              <ConfirmSubmit
+                message="Remove all demo customers, their payments and demo requests? Real members are not touched."
+                className="rounded-lg border border-violet-400 px-4 py-2 text-[13.5px] font-medium text-violet-800 hover:bg-violet-50"
+              >
+                Remove demo customers
+              </ConfirmSubmit>
+            </form>
+          </>
+        ) : (
+          <>
+            <p className="mt-1 text-[13.5px] text-ink/65">
+              Add 8 example members with payments, 3 enrolment requests and a demo customer login, to try everything out.
+              You can remove them in one click.
+            </p>
+            <form action={addDemoCustomersAction} className="mt-3">
+              <button className="rounded-lg bg-violet-700 px-4 py-2 text-[13.5px] font-medium text-white hover:bg-violet-800">
+                Add demo customers
+              </button>
+            </form>
+          </>
         )}
       </section>
     </>

@@ -19,6 +19,8 @@ type Props = {
   hasLogin: boolean;
   lastLoginAt?: string;
   lockedUntil?: string;
+  /** Demo member: hide the WhatsApp button. */
+  demo?: boolean;
 };
 
 export default function PinCard({
@@ -31,6 +33,7 @@ export default function PinCard({
   hasLogin,
   lastLoginAt,
   lockedUntil,
+  demo,
 }: Props) {
   const [state, action, pending] = useActionState<PinState, FormData>(safeAction(setCustomerPin, { message: SAVE_FAILED }), undefined);
   const first = name.split(" ")[0];
@@ -65,6 +68,7 @@ export default function PinCard({
         <div role="status" className="mt-4 rounded-xl border border-gold bg-ivory p-4">
           <p className="text-[13px] text-ink/70">New PIN — share it with {first} now. It won&apos;t be shown again.</p>
           <p className="mt-1 font-mono text-[30px] font-semibold tracking-[0.3em] text-maroon">{state.pin}</p>
+          {!demo && (
           <a
             href={whatsappHref(
               welcomeMessage({ name, shopName: siteConfig.name, planName, passbookUrl, loginUrl, phone, pin: state.pin }),
@@ -76,6 +80,7 @@ export default function PinCard({
           >
             <WhatsAppIcon aria-hidden className="h-4 w-4" /> Send on WhatsApp
           </a>
+          )}
         </div>
       ) : (
         state?.message && <p className="mt-3 text-[13px] text-red-700">{state.message}</p>

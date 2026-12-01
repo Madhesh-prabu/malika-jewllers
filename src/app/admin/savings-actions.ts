@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/app/admin/actions";
 import { requireAdmin } from "@/lib/auth";
 import { hashPin, newPin } from "@/lib/customer-auth";
+import { addDemoCustomers, removeDemoCustomers } from "@/lib/demo-customers";
 import { WELCOME_COOKIE } from "@/lib/savings-calc";
 import {
   CASH_LIMIT,
@@ -147,8 +148,8 @@ export async function saveMember(_prev: FormState, fd: FormData): Promise<FormSt
       payments: [],
       createdAt: new Date().toISOString(),
     };
-    s.savings.members.unshift(member);
     const enr = s.savings.enrolments.find((e) => e.id === enrolmentId);
+    s.savings.members.unshift(enr?.sample ? { ...member, sample: true } : member);
     if (enr) {
       enr.status = "enrolled";
       enr.memberId = member.id;
@@ -317,4 +318,23 @@ export async function removeCustomerLogin(fd: FormData) {
     if (m) delete s.savings.customers[m.phone];
   });
   revalidatePath(`/admin/savings/members/${memberId}`);
+}
+
+/* ── Demo customers ─────────────────────────────────────── */
+
+export async function addDemoCustomersAction() {
+  await requireAdmin();
+  await updateStore((s) => {
+    if (s.savings.members.some((m) => m.sample)) return; // already added
+    addDemoCustomers(s);
+  });
+  refresh();
+  redirect("/admin/savings?demo=added");
+}
+
+export async function removeDemoCustomersAction() {
+  await requireAdmin();
+  await updateStore((s) => removeDemoCustomers(s));
+  refresh();
+  redirect("/admin/savings?demo=removed");
 }
