@@ -9,7 +9,7 @@ export const siteConfig = {
   name: "BM Mallika Jewellers",
   shortName: "BM Mallika",
   /** Official logo (in /public). Replace with a higher-resolution file when available. */
-  logo: { src: "/brand/logo.jpg", width: 150, height: 150 },
+  logo: { src: "/brand/logo-hd.jpg", width: 960, height: 960 },
   tagline: "Jewellery for life's precious moments.",
 
   /**
