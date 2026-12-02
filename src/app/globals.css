@@ -86,6 +86,19 @@ body {
 }
 
 /* ── Scalloped edge (echoes the logo badge) ────────────── */
+/* Yellow rate stage behind the logo and rate boards (matches the logo's own yellow) */
+.rate-stage {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34'%3E%3Cpath d='M17 1 33 17 17 33 1 17Z' fill='none' stroke='%237a1a30' stroke-opacity='0.08' stroke-width='0.8'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 45%, #fff3b0 0%, #fbd640 38%, #f2b81c 75%, #d99a12 100%);
+}
+
+/* Ivory scallops rising from the bottom edge of the rate stage */
+.scallop-up {
+  height: 14px;
+  background: radial-gradient(circle at 50% 100%, var(--color-ivory) 11px, transparent 11.5px) 0 0 / 26px 14px repeat-x;
+}
+
 .scallop {
   height: 14px;
   background: radial-gradient(circle at 50% 0, var(--c) 11px, transparent 11.5px) 0 0 / 26px 14px repeat-x;
